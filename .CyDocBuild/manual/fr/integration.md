@@ -1,0 +1,98 @@
+---
+id: integration
+title: Intégrer un moteur de rendu
+description: Fournir le G-buffer, exécuter une session et synchroniser Vulkan.
+section: Manuel
+parent: overview
+order: 2
+sourceRevision: 1
+---
+
+## Lier la bibliothèque {#link}
+
+Ajoutez Cy3DGNE comme sous-répertoire CMake et liez `cy3dgne::core` pour le CPU,
+`cy3dgne::vk` pour Vulkan ou `cy3dgne::train` pour la distillation. Définissez
+les options avant `add_subdirectory` ; désactivez tests et benchmarks lors de
+l'intégration. CyNNL est utilisé directement, sans copier ses sources dans Cy3DGNE.
+
+```cmake
+set(CY3DGNE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CY3DGNE_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(CY3DGNE_ENABLE_VULKAN OFF CACHE BOOL "" FORCE)
+add_subdirectory(external/Cy3DGNE)
+target_link_libraries(my_renderer PRIVATE cy3dgne::core)
+```
+
+Définissez `CYNNL_DIR` si les sources correspondantes ne sont pas à côté de
+Cy3DGNE. L'option `CY3DGNE_USE_INSTALLED_CYNNL=ON` utilise à la place
+`find_package(CyNNL 0.3 CONFIG REQUIRED)`.
+
+## Fournir les buffers d'entrée {#buffers}
+
+`GbufferView` ne possède pas ses données. Ses tableaux sont rangés par lignes,
+contiennent chacun exactement `width * height` éléments et doivent rester
+valides pendant l'appel CPU.
+
+| Champ | Élément et signification |
+| --- | --- |
+| `baseColorHDR` | `Float4` : RVB HDR linéaire ; alpha indique la validité géométrique |
+| `albedoRoughness` | `Float4` : albédo RVB linéaire et rugosité dans [0,1] |
+| `normalMetallic` | `Float4` : normale XYZ unitaire et métallicité dans [0,1] |
+| `depth` | `float` : profondeur linéaire en espace vue, en mètres |
+| `motionVectors` | `Float2` : UV précédent moins UV courant, en unités UV normalisées |
+| `materialClassId` | `uint32_t` : Dielectric=0, Metal=1, Skin=2, Foliage=3, Fabric=4 |
+
+Conservez des espaces et unités cohérents entre les images. Skin et Foliage
+activent le résidu SSS ; les autres classes reçoivent un résidu SSS nul.
+La sortie HDR contient le même nombre de pixels `Float4`.
+
+## Session CPU {#cpu-session}
+
+Avec un `GbufferView gbuf` valide et une vue de sortie nommée `output` :
+
+```cpp
+#include "cy3dgne/core/session_cpu.hpp"
+
+cy3dgne::CpuEnhancerSession session;
+cy3dgne::EnhanceParams params;
+params.backend = cy3dgne::EnhancerBackend::Analytical;
+auto status = session.enhance(gbuf, output, params);
+if (!status.ok()) {
+    // Traiter status.message dans l'application hôte.
+}
+```
+
+Chargez un fichier `.cy3dgne` avec `Cy3dgneModel::load`, vérifiez son `Result`,
+puis déplacez le modèle dans `session.setModel(slot, model)`. Vérifiez le
+`Status` retourné. Sélectionnez cet emplacement avec `params.modelA` et utilisez
+`Auto` ou `CpuRef` pour l'évaluation neuronale. Consultez les
+[réglages](doc:controls) avant d'activer le mélange.
+
+## Propriété et durée de vie Vulkan {#vulkan-session}
+
+`VkEnhancerSession` utilise un `VkContext` de CyNNL ; l'hôte possède l'instance,
+le périphérique et la file Vulkan. `create(ctx, info)` retourne un
+`Result<VkEnhancerSession>`. Définissez les dimensions maximales dans
+`VkEnhancerCreateInfo`. Transférez un modèle avec
+`loadModel(slot, queue, cmdPool, model)` et vérifiez son statut.
+
+Fournissez les `VkGbufferViews` par des tranches de buffers de stockage ayant
+les mêmes dispositions que la vue CPU. Les décalages doivent respecter
+`minStorageBufferOffsetAlignment` et les buffers couvrir tous les pixels.
+Gardez les ressources valides jusqu'à la fin du travail GPU.
+
+`recordEnhance(cmd, gbuf, outputHDR, params)` enregistre toutes les passes dans
+le tampon de commandes de l'hôte. Vérifiez chaque `Status` : un échec de
+validation n'enregistre aucune commande pour cet appel. L'hôte doit rendre les
+écritures du G-buffer visibles avant les lectures compute, puis ajouter une
+barrière entre les écritures compute de sortie et leur prochain consommateur.
+L'enregistrement ne soumet pas le travail et n'attend pas sa fin.
+
+Avec `maxFramesInFlight > 0`, appelez `beginFrame(frameIndex)` une fois par image
+après avoir attendu le travail de `frameIndex - maxFramesInFlight` ; les indices
+doivent croître strictement. Cela permet de recycler les descripteurs et les
+anciens modèles. Sans suivi des images, le remplacement d'un modèle attend
+que la file soit inactive.
+
+Appelez `resetHistory()` après une coupe ou un changement d'entrée incompatible.
+Pour ordonnancer les passes séparément, consultez la [référence API](doc:api#vulkan).

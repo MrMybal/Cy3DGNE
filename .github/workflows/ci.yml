@@ -1,0 +1,84 @@
+name: Cy3DGNE CI (Headless CPU)
+
+# Cy3DGNE builds CyNNL from source (add_subdirectory). CyNNL lives in its own
+# repository, so the workflow needs to know where to fetch it:
+#   - repository variable CYNNL_REPOSITORY : "owner/CyNNL"           (required)
+#   - repository variable CYNNL_REF        : branch/tag/SHA of CyNNL >= 0.3 (optional, default branch otherwise)
+#   - secret CYNNL_TOKEN                   : PAT with read access, only if CyNNL is private
+# Cy3DGNE requires CyNNL 0.3 (split training API, inline-eval contract, ComputeKernel):
+# point CYNNL_REF at a revision that contains it.
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  cpu-headless:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, windows-2022 ]
+        build_type: [ Release ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check CyNNL location
+        shell: bash
+        env:
+          CYNNL_REPOSITORY: ${{ vars.CYNNL_REPOSITORY }}
+        run: |
+          if [ -z "$CYNNL_REPOSITORY" ]; then
+            echo "::error::Repository variable CYNNL_REPOSITORY is not set (expected 'owner/CyNNL', CyNNL >= 0.3)."
+            exit 1
+          fi
+
+      - name: Checkout Cy3DGNE
+        uses: actions/checkout@v4
+        with:
+          path: Cy3DGNE
+
+      - name: Checkout CyNNL
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.CYNNL_REPOSITORY }}
+          ref: ${{ vars.CYNNL_REF }}
+          token: ${{ secrets.CYNNL_TOKEN || github.token }}
+          path: CyNNL
+
+      - name: Install CMake and Ninja
+        uses: lukka/get-cmake@latest
+
+      - name: Set up MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake (CPU-only headless, no Vulkan, no Python)
+        shell: bash
+        run: |
+          cmake -S Cy3DGNE -B build-cpu -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCYNNL_DIR="${GITHUB_WORKSPACE}/CyNNL" \
+            -DCY3DGNE_ENABLE_VULKAN=OFF \
+            -DCY3DGNE_BUILD_TRAIN=ON \
+            -DCY3DGNE_BUILD_TESTS=ON \
+            -DCY3DGNE_BUILD_BENCHMARKS=OFF
+
+      - name: Build cy3dgne::core, cy3dgne::train, cy3dgne-train, cy3dgne-tests-cpu
+        shell: bash
+        run: cmake --build build-cpu --parallel
+
+      - name: Run cy3dgne-tests-cpu
+        shell: bash
+        run: ctest --test-dir build-cpu --output-on-failure
+
+      - name: Smoke test cy3dgne-train CLI (CPU)
+        shell: bash
+        run: |
+          ./build-cpu/cy3dgne-train --backend cpu --preset tiny --look photoreal \
+            --width 48 --height 36 --spp 16 --steps 40 --out build-cpu/smoke.cy3dgne
+          test -s build-cpu/smoke.cy3dgne
+          test ! -e build-cpu/smoke.cy3dgne.tmp
