@@ -2,7 +2,7 @@
 
 Statut : distribution des sources. Ce dépôt ne fournit pas de version binaire
 empaquetée pour cette version. CyDoc 0.2.0 désigne l'outil documentaire ;
-CyNNL 0.3+ est une dépendance distincte.
+CyNNL 0.4+ est une dépendance distincte.
 
 ## Disponible dans les sources
 

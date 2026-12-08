@@ -25,6 +25,7 @@ void printUsage() {
         "  --steps <N>                          Distillation optimizer steps (default: 250)\n"
         "  --lr <F>                             Adam learning rate (default: 0.004)\n"
         "  --device <idx>                       Vulkan GPU index (default: -1 auto)\n"
+        "  --spirv-dir <dir>                    GPU: Cy3DGNE SPIR-V folder (default: embedded SPIR-V)\n"
         "  --out <path.cy3dgne>                 Output model file (default: model.cy3dgne)\n"
         "  --quiet                              Suppress per-step logs\n");
 }
@@ -113,6 +114,12 @@ int main(int argc, char** argv) {
             long long v = 0;
             if (!parseInt("--device", needVal("--device"), -1, 255, v)) return 2;
             cfg.gpuDeviceIndex = static_cast<int32_t>(v);
+        } else if (arg == "--spirv-dir") {
+            cfg.spirvDirectory = needVal("--spirv-dir");
+            if (cfg.spirvDirectory.empty()) {
+                std::fprintf(stderr, "Invalid value for --spirv-dir: empty path\n");
+                return 2;
+            }
         } else if (arg == "--out") {
             outPath = needVal("--out");
             if (outPath.empty()) {

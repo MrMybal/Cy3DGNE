@@ -45,6 +45,7 @@ struct PredictPC {
     float maxSssDelta;
     float gToneMin;
     float gToneMax;
+    float depthToMeters; // host depth unit -> meters
 };
 
 [[vk::push_constant]]
@@ -145,7 +146,7 @@ bool loadNetworkInput(uint idx, out float4 col, out uint matId, out float inVec[
     float feat[CY3DGNE_FEATURE_DIM];
     cy3dgneExtractPixelFeatures(
         x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx], matId,
+        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx] * pc.depthToMeters, matId,
         gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
     [ForceUnroll]
     for (uint i = 0u; i < CY3DGNE_FEATURE_DIM; ++i) inVec[i] = feat[i];
@@ -257,7 +258,7 @@ public void mainPredictResidualsDp4a48(uint3 gid : SV_GroupID, uint3 ltid : SV_G
     float feat[CY3DGNE_FEATURE_DIM];
     cy3dgneExtractPixelFeatures(
         x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx], matId,
+        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx] * pc.depthToMeters, matId,
         gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
     // Identity encoding: same sanitisation as CyNNL (non-finite inputs -> 0)
     [ForceUnroll]
@@ -338,7 +339,7 @@ public void mainPredictResidualsCoopVec(uint3 gid : SV_GroupID, uint3 ltid : SV_
     float feat[CY3DGNE_FEATURE_DIM];
     cy3dgneExtractPixelFeatures(
         x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx], matId,
+        col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx] * pc.depthToMeters, matId,
         gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
 
     // Identity encoding, same sanitisation as CyNNL (non-finite inputs -> 0)
@@ -447,7 +448,7 @@ public void mainPredictResidualsCoopMat(uint3 gid : SV_GroupID, uint3 ltid : SV_
         float feat[CY3DGNE_FEATURE_DIM];
         cy3dgneExtractPixelFeatures(
             x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-            col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx], matId,
+            col, gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx] * pc.depthToMeters, matId,
             gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
         for (uint i = 0u; i < 48u; ++i) sBuf[rowBase + i] = half(feat[i]);
         for (uint i = 48u; i < stride; ++i) sBuf[rowBase + i] = half(0.0);
@@ -506,7 +507,7 @@ public void mainPredictResidualsAnalytical(uint3 gid : SV_GroupID, uint3 ltid : 
     float feat[CY3DGNE_FEATURE_DIM];
     cy3dgneExtractPixelFeatures(
         x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-        col, albR, normM, gDepth[idx], matId,
+        col, albR, normM, gDepth[idx] * pc.depthToMeters, matId,
         gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
 
     gOutResiduals[idx] = cy3dgneComputeAnalyticalResiduals(feat, col, albR, normM, matId, loadBounds());
@@ -526,7 +527,7 @@ public void mainExtractFeaturesOnly(uint3 gid : SV_GroupID, uint3 ltid : SV_Grou
     float feat[CY3DGNE_FEATURE_DIM];
     cy3dgneExtractPixelFeatures(
         x, y, pc.width, pc.height, pc.w1, pc.h1, pc.w2, pc.h2, pc.w3, pc.h3,
-        gBaseColorHDR[idx], gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx],
+        gBaseColorHDR[idx], gAlbedoRoughness[idx], gNormalMetallic[idx], gDepth[idx] * pc.depthToMeters,
         gMaterialClassId[idx], gPyr0[idx], gPyr1, gPyr2, gPyr3, feat);
 
     uint base = idx * CY3DGNE_FEATURE_DIM;

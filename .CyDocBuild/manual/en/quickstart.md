@@ -5,15 +5,15 @@ description: Build the CPU tools and produce your first model.
 section: Manual
 parent: overview
 order: 1
-revision: 1
+revision: 2
 ---
 
 ## Requirements {#requirements}
 
 Use a C++20 compiler, CMake 3.23+, Ninja, and a CyNNL source checkout containing
-version 0.3 or newer. Put CyNNL next to Cy3DGNE or pass `-DCYNNL_DIR` when
-configuring. The CPU build needs neither Vulkan nor Slang. Tests fetch doctest
-2.4.11 when it is not already provided.
+version 0.4 or newer. Put CyNNL next to Cy3DGNE or pass `-DCYNNL_DIR` when
+configuring. The CPU build needs neither Vulkan nor Slang. Tests use the copy
+of doctest 2.4.11 in `third_party/`; nothing is downloaded.
 
 On Windows, run from an x64 MSVC developer shell with CMake and Ninja on PATH.
 On Linux, use a C++20-capable GCC or Clang toolchain.

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 TEST_CASE("Temporal residual stabilization reduces reprojected residual jitter without blurring baseColorHDR") {
@@ -147,4 +148,49 @@ TEST_CASE("Multi-Model A/B blending smoothly interpolates residuals between mode
     CHECK(diffMidB > 1e-3);
     CHECK(diffMidA < diffAB * 0.85);
     CHECK(diffMidB < diffAB * 0.85);
+}
+
+TEST_CASE("CPU: depth in centimetres with depthToMeters = 0.01 matches depth in meters") {
+    cy3dgne::SceneRenderConfig sc{};
+    sc.width = 64u;
+    sc.height = 48u;
+    sc.renderTeacher = false;
+    auto frame = cy3dgne::renderShowcaseScene(sc);
+    cy3dgne::GbufferStorage cm = frame.gbuffer;
+    for (float& d : cm.depth) d *= 100.0f;
+    cy3dgne::GbufferView viewM = frame.gbuffer.view();
+    cy3dgne::GbufferView viewCm = cm.view();
+    viewCm.depthToMeters = 0.01f;
+    const size_t n = viewM.pixelCount();
+
+    auto model = cy3dgne::Cy3dgneModel::createEmpty(cy3dgne::ModelPreset::Balanced, cy3dgne::LookStyle::PhotorealPT,
+                                                    "Units", 3e-3f, 123ull);
+    REQUIRE(model.ok());
+    auto bytes = cy3dgne::serializeModel(model.value()).value();
+    cy3dgne::CpuEnhancerSession sM;
+    cy3dgne::CpuEnhancerSession sCm;
+    REQUIRE(sM.setModel(0u, cy3dgne::deserializeModel(bytes).value()).ok());
+    REQUIRE(sCm.setModel(0u, cy3dgne::deserializeModel(bytes).value()).ok());
+
+    cy3dgne::EnhanceParams ep{};
+    ep.temporal.enabled = true;
+    for (cy3dgne::EnhancerBackend be : {cy3dgne::EnhancerBackend::Analytical, cy3dgne::EnhancerBackend::CpuRef}) {
+        ep.backend = be;
+        std::vector<cy3dgne::Float4> a(n);
+        std::vector<cy3dgne::Float4> b(n);
+        for (int f = 0; f < 2; ++f) { // second frame: history and depth-based rejection
+            REQUIRE(sM.enhance(viewM, a, ep).ok());
+            REQUIRE(sCm.enhance(viewCm, b, ep).ok());
+        }
+        float md = 0.0f;
+        for (size_t i = 0; i < n; ++i) {
+            md = std::max({md, std::fabs(a[i].x - b[i].x), std::fabs(a[i].y - b[i].y), std::fabs(a[i].z - b[i].z)});
+        }
+        MESSAGE("CPU depthToMeters [", std::string(cy3dgne::backendName(be)), "]: maxDiff=", md);
+        CHECK(md < 1e-3f);
+    }
+
+    viewCm.depthToMeters = 0.0f;
+    std::vector<cy3dgne::Float4> out(n);
+    CHECK_FALSE(sCm.enhance(viewCm, out, ep).ok());
 }

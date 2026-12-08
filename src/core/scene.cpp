@@ -36,9 +36,6 @@ struct Vec3 {
     return (len > 1e-8f) ? (a / len) : Vec3{0.0f, 1.0f, 0.0f};
 }
 [[nodiscard]] inline Vec3 reflect(Vec3 v, Vec3 n) noexcept { return v - 2.0f * dot(v, n) * n; }
-[[nodiscard]] inline Vec3 clamp01(Vec3 v) noexcept {
-    return {std::clamp(v.x, 0.0f, 1.0f), std::clamp(v.y, 0.0f, 1.0f), std::clamp(v.z, 0.0f, 1.0f)};
-}
 
 struct CameraBasis {
     Vec3 origin;
@@ -701,8 +698,7 @@ QualityMetrics evaluateQualityMetrics(
     double sumSssTmSq = 0.0, sumContactTmSq = 0.0;
     size_t cntAll = 0, cntSss = 0, cntContact = 0;
 
-    // Global luma SSIM statistics (tone-mapped luminance)
-    double muX = 0.0, muY = 0.0;
+    // Tone-mapped luminance for the windowed SSIM below
     std::vector<double> lumP(n, 0.0), lumT(n, 0.0);
 
     for (size_t i = 0; i < n; ++i) {
@@ -736,8 +732,6 @@ QualityMetrics evaluateQualityMetrics(
         const double lt = tm(rgbLuma(float(tr), float(tg), float(tb)));
         lumP[i] = lp;
         lumT[i] = lt;
-        muX += lp;
-        muY += lt;
     }
 
     QualityMetrics m{};

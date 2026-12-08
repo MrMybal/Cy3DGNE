@@ -5,6 +5,7 @@
 
 #include "cy3dgne/core/types.hpp"
 #include "cy3dgne/vk/session_vk.hpp"
+#include "cy3dgne/vk/shader_programs.hpp"
 
 #include "cynnl/vk/headless_host.hpp"
 
@@ -136,5 +137,24 @@ struct UploadedGbuffer {
         };
     }
 };
+
+// Where the tests take Cy3DGNE's SPIR-V: the embedded copy, or (CY3DGNE_EMBED_SPIRV=OFF) the
+// files the build wrote in CY3DGNE_TEST_SPIRV_DIR, loaded once.
+inline const cynnl::vk::IShaderBinarySource* testShaderSource() {
+    if (vk::hasEmbeddedSpirv()) return nullptr;
+    static vk::SpirvLibrary lib;
+    static const bool loaded = lib.loadDirectory(CY3DGNE_TEST_SPIRV_DIR, /*requireAll=*/true).ok();
+    return loaded ? &lib : nullptr;
+}
+
+// The SPIR-V folder for DistillConfig::spirvDirectory (empty with embedded SPIR-V).
+inline std::string testSpirvDirectory() {
+    return vk::hasEmbeddedSpirv() ? std::string() : std::string(CY3DGNE_TEST_SPIRV_DIR);
+}
+
+inline Result<vk::VkEnhancerSession> createSession(const VkTestEnv& env, vk::VkEnhancerCreateInfo info) {
+    if (info.shaderSource == nullptr) info.shaderSource = testShaderSource();
+    return vk::VkEnhancerSession::create(env.ctx, info);
+}
 
 } // namespace cy3dgne::test

@@ -61,7 +61,7 @@ TEST_CASE("Vulkan CPU vs GPU Parity: BuildGbufferPyramid (1x, 2x, 4x, 8x)") {
     cy3dgne::buildGbufferPyramidCpu(frame.gbuffer.view(), cpuPyr);
 
     auto upG = cy3dgne::test::UploadedGbuffer::upload(env, frame.gbuffer);
-    auto sessRes = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto});
+    auto sessRes = cy3dgne::test::createSession(env, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto});
     REQUIRE(sessRes.ok());
     auto vkSess = std::move(sessRes.value());
 
@@ -120,7 +120,7 @@ TEST_CASE("Vulkan CPU vs GPU Parity: PredictResiduals (FP16, DP4a, CoopMat, Coop
     cy3dgne::CpuEnhancerSession cpuSess;
     REQUIRE(cpuSess.setModel(0u, std::move(cpuModel)).ok());
 
-    auto vkSessRes = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto});
+    auto vkSessRes = cy3dgne::test::createSession(env, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto});
     REQUIRE(vkSessRes.ok());
     auto vkSess = std::move(vkSessRes.value());
     REQUIRE(vkSess.loadModel(0u, env.queue, env.cmdPool, gpuModel).ok());
@@ -217,7 +217,7 @@ TEST_CASE("Vulkan CPU vs GPU Parity: TemporalStabilizeResiduals & ComputeEnhance
     const size_t nPix = f0.gbuffer.view().pixelCount();
 
     cy3dgne::CpuEnhancerSession cpuSess;
-    auto vkSess = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {sc.width, sc.height, cy3dgne::EnhancerBackend::Analytical}).value();
+    auto vkSess = cy3dgne::test::createSession(env, {sc.width, sc.height, cy3dgne::EnhancerBackend::Analytical}).value();
 
     auto up0 = cy3dgne::test::UploadedGbuffer::upload(env, f0.gbuffer);
     auto up1 = cy3dgne::test::UploadedGbuffer::upload(env, f1.gbuffer);

@@ -3,6 +3,7 @@
 
 #include "cy3dgne/core/loss.hpp"
 #include "cy3dgne/core/residual.hpp"
+#include "residual_math.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,20 +35,8 @@ Status validateEnhancementLossConfig(const EnhancementLossConfig& c) noexcept {
 
 namespace {
 
-[[nodiscard]] inline float safeSigmoid(float x) noexcept {
-    if (x >= 0.0f) {
-        const float z = std::exp(-x);
-        return 1.0f / (1.0f + z);
-    }
-    const float z = std::exp(x);
-    return z / (1.0f + z);
-}
-
-[[nodiscard]] inline float computeAoBias(const ResidualBounds& b) noexcept {
-    const float span = std::max(b.cAoMax - b.cAoMin, 1e-5f);
-    const float p = std::clamp((1.0f - b.cAoMin) / span, 1e-4f, 1.0f - 1e-4f);
-    return std::log(p / (1.0f - p));
-}
+using detail::computeAoBias;
+using detail::safeSigmoid;
 
 // Per-pixel importance weight (boosts SSS zones and contact-shadow cavities)
 [[nodiscard]] inline float computePixelWeight(

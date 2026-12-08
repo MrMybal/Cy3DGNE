@@ -2,7 +2,7 @@
 
 Status: source distribution. No packaged binary release is provided by this
 repository at this version. CyDoc 0.2.0 is the documentation tool version;
-CyNNL 0.3+ is a separate dependency.
+CyNNL 0.4+ is a separate dependency.
 
 ## Available in the sources
 

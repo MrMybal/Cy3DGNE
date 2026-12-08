@@ -9,12 +9,13 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
 
-static_assert(CYNNL_VERSION >= 300,
-              "Cy3DGNE requires CyNNL 0.3.0 or newer (record* Status, split training, inline contract)");
+static_assert(CYNNL_VERSION >= 400,
+              "Cy3DGNE requires CyNNL 0.4.0 or newer (record* transfers, StagingRange, IShaderBinarySource)");
 
 namespace cy3dgne {
 
@@ -225,9 +226,12 @@ struct GbufferView {
     std::span<const Float4> baseColorHDR;    // .rgb = linear HDR fast raster, .w = validMask (1=geo, 0=sky)
     std::span<const Float4> albedoRoughness; // .rgb = linear albedo [0,1], .w = roughness [0,1]
     std::span<const Float4> normalMetallic;  // .xyz = unit normal, .w = metallic [0,1]
-    std::span<const float>  depth;           // linear view-space depth (meters)
+    std::span<const float>  depth;           // linear view-space depth in host units (see depthToMeters)
     std::span<const Float2> motionVectors;   // prevUV - currUV in normalized [0,1] UV space
     std::span<const uint32_t> materialClassId; // MaterialClass in [0..4]
+    // Meters per depth unit: the models are trained on depth in meters. 1 for meters, 0.01 for
+    // centimetres (Cyngine). Must be finite and > 0.
+    float depthToMeters = 1.0f;
 
     [[nodiscard]] size_t pixelCount() const noexcept {
         return static_cast<size_t>(width) * static_cast<size_t>(height);
@@ -241,7 +245,8 @@ struct GbufferView {
                normalMetallic.size() == n &&
                depth.size() == n &&
                motionVectors.size() == n &&
-               materialClassId.size() == n;
+               materialClassId.size() == n &&
+               depthToMeters > 0.0f && depthToMeters < std::numeric_limits<float>::infinity();
     }
 };
 

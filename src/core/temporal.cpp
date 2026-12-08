@@ -173,7 +173,7 @@ void temporalStabilizeResidualsCpu(
                 }
 
                 // Depth disocclusion weight
-                const float currD = gbuf.depth[idx];
+                const float currD = gbuf.depth[idx] * gbuf.depthToMeters;
                 const float prevD = history.prevDepth[prevIdx];
                 const float relDepthDiff = std::fabs(currD - prevD) / std::max(currD, 0.05f);
                 float depthW = 1.0f - std::clamp(relDepthDiff / std::max(cfg.depthRejectThreshold, 1e-4f), 0.0f, 1.0f);
@@ -250,7 +250,8 @@ void updateTemporalHistoryCpu(
         history.resize(gbuf.width, gbuf.height);
     }
     std::copy(stabilizedResiduals.begin(), stabilizedResiduals.end(), history.prevResiduals.begin());
-    std::copy(gbuf.depth.begin(), gbuf.depth.end(), history.prevDepth.begin());
+    std::transform(gbuf.depth.begin(), gbuf.depth.end(), history.prevDepth.begin(),
+                   [s = gbuf.depthToMeters](float d) noexcept { return d * s; }); // meters
     std::copy(gbuf.normalMetallic.begin(), gbuf.normalMetallic.end(), history.prevNormalMetallic.begin());
     std::copy(gbuf.materialClassId.begin(), gbuf.materialClassId.end(), history.prevMaterialClassId.begin());
     history.hasHistory = true;

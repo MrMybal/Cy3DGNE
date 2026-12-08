@@ -5,7 +5,7 @@ description: Distinguish the library, optional GPU components and documentation 
 section: Reference
 parent: overview
 order: 7
-revision: 1
+revision: 2
 ---
 
 ## Cy3DGNE {#project}
@@ -17,7 +17,7 @@ the repository's `LICENSE` when redistributing the software.
 
 | Component | License and scope |
 | --- | --- |
-| CyNNL 0.3+ | MIT; CPU runtime and optional Vulkan integration |
+| CyNNL 0.4+ | MIT; CPU runtime and optional Vulkan integration |
 | Vulkan-Headers | MIT OR Apache-2.0; optional GPU API headers supplied through CyNNL |
 | volk | MIT; optional Vulkan loader supplied through CyNNL |
 | Slang | Apache-2.0 WITH LLVM-exception; GPU shader compiler used at build time; its distribution contains additional component notices |

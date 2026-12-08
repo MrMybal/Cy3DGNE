@@ -4,6 +4,7 @@
 #include "cy3dgne/train/distiller.hpp"
 #include "cy3dgne/core/session_cpu.hpp"
 #include "cy3dgne/vk/session_vk.hpp"
+#include "cy3dgne/vk/shader_programs.hpp"
 
 #include "cynnl/vk/submit.hpp"
 
@@ -77,11 +78,13 @@ struct StandaloneVkDevice {
         }
 
         StandaloneVkDevice dev{};
-        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        VkApplicationInfo app{};
+        app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         app.pApplicationName = "Cy3DGNE-Train";
         app.apiVersion = VK_API_VERSION_1_3;
 
-        VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        VkInstanceCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         ici.pApplicationInfo = &app;
         if (vkCreateInstance(&ici, nullptr, &dev.instance) != VK_SUCCESS) {
             return Status::error(StatusCode::Unsupported, "vkCreateInstance failed");
@@ -140,12 +143,14 @@ struct StandaloneVkDevice {
         void* featureChain = req.featureChain();
 
         float qPrio = 1.0f;
-        VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+        VkDeviceQueueCreateInfo qci{};
+        qci.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
         qci.queueFamilyIndex = dev.queueFamily;
         qci.queueCount = 1u;
         qci.pQueuePriorities = &qPrio;
 
-        VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+        VkDeviceCreateInfo dci{};
+        dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         dci.pNext = featureChain;
         dci.queueCreateInfoCount = 1u;
         dci.pQueueCreateInfos = &qci;
@@ -158,7 +163,8 @@ struct StandaloneVkDevice {
 
         vkGetDeviceQueue(dev.device, dev.queueFamily, 0u, &dev.queue);
 
-        VkCommandPoolCreateInfo cpci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        VkCommandPoolCreateInfo cpci{};
+        cpci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
         cpci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         cpci.queueFamilyIndex = dev.queueFamily;
         if (vkCreateCommandPool(dev.device, &cpci, nullptr, &dev.cmdPool) != VK_SUCCESS) {
@@ -290,6 +296,12 @@ Result<DistillReport> distillOnGpu(
     const uint32_t maxPixels = maxW * maxH;
 
     vk::VkEnhancerCreateInfo eci{maxW, maxH, EnhancerBackend::Auto};
+    vk::SpirvLibrary spirv; // only read by create()
+    if (!cfg.spirvDirectory.empty()) {
+        auto loaded = spirv.loadDirectory(cfg.spirvDirectory, /*requireAll=*/true);
+        if (!loaded.ok()) return loaded.status();
+        eci.shaderSource = &spirv;
+    }
     auto sessRes = vk::VkEnhancerSession::create(dev.ctx, eci);
     if (!sessRes.ok()) return sessRes.status();
     auto vkSess = std::move(sessRes.value());

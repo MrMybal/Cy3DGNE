@@ -5,7 +5,7 @@ description: Supply the G-buffer, run a session and manage Vulkan synchronizatio
 section: Manual
 parent: overview
 order: 2
-revision: 1
+revision: 2
 ---
 
 ## Link the library {#link}
@@ -25,7 +25,7 @@ target_link_libraries(my_renderer PRIVATE cy3dgne::core)
 
 Set `CYNNL_DIR` to the matching checkout if it is not adjacent to Cy3DGNE.
 Alternatively, `CY3DGNE_USE_INSTALLED_CYNNL=ON` uses
-`find_package(CyNNL 0.3 CONFIG REQUIRED)`.
+`find_package(CyNNL 0.4 CONFIG REQUIRED)`.
 
 ## Supply the input buffers {#buffers}
 
@@ -36,12 +36,15 @@ exactly `width * height` entries and remain alive for the CPU call.
 | --- | --- |
 | `baseColorHDR` | `Float4`: linear HDR RGB; alpha is the geometry validity mask |
 | `albedoRoughness` | `Float4`: linear albedo RGB and roughness in [0,1] |
-| `normalMetallic` | `Float4`: unit normal XYZ and metallic in [0,1] |
-| `depth` | `float`: linear view-space depth in meters |
+| `normalMetallic` | `Float4`: unit view-space normal XYZ (only the absolute z, the facing ratio, and neighbour differences are used) and metallic in [0,1] |
+| `depth` | `float`: linear view-space depth in host units; `depthToMeters` converts it |
 | `motionVectors` | `Float2`: previous UV minus current UV, in normalized UV units |
 | `materialClassId` | `uint32_t`: Dielectric=0, Metal=1, Skin=2, Foliage=3, Fabric=4 |
 
-Provide consistent spaces and units across frames. Skin and Foliage enable the
+Models are trained on depth in meters. Set `depthToMeters` to the size of one
+host depth unit in meters: 1 for meters (the default), 0.01 for centimetres.
+The same field exists on `VkGbufferViews`. Provide consistent spaces and units
+across frames. Skin and Foliage enable the
 SSS residual; other classes receive zero SSS residual. Output is `Float4` HDR
 with the same pixel count.
 
@@ -70,8 +73,23 @@ evaluation. See [the controls guide](doc:controls) before enabling blending.
 
 `VkEnhancerSession` uses a CyNNL `VkContext`; the host owns the Vulkan instance,
 device and queue. `create(ctx, info)` returns a `Result<VkEnhancerSession>`.
-Set maximum dimensions in `VkEnhancerCreateInfo`. Upload a model with
-`loadModel(slot, queue, cmdPool, model)` and check its status.
+Set maximum dimensions in `VkEnhancerCreateInfo`.
+
+Load a model in two steps, without any submission or wait inside a frame:
+
+1. `prepareModel(slot, model)` creates the model's GPU objects and returns the
+   number of staging bytes it needs.
+2. `recordLoadModel(cmd, slot, model, staging)` writes the weights into the
+   host's mapped staging range, records the copies and a barrier to the compute
+   passes, and installs the model for every command recorded afterwards.
+
+Keep the staging range alive until `cmd` completes. Replacing a loaded slot
+this way needs frame tracking (`maxFramesInFlight > 0`). Tools and tests can
+use the synchronous `loadModel(slot, queue, cmdPool, model)` instead.
+
+The compute programs are compiled to SPIR-V when Cy3DGNE is built. To supply
+them yourself, for example from files, load a `cy3dgne::vk::SpirvLibrary` and
+set `VkEnhancerCreateInfo::shaderSource`.
 
 Supply `VkGbufferViews` using storage-buffer slices with the same layouts as the
 CPU view. Offsets must satisfy `minStorageBufferOffsetAlignment`; buffers must

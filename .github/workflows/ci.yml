@@ -3,9 +3,9 @@ name: Cy3DGNE CI (Headless CPU)
 # Cy3DGNE builds CyNNL from source (add_subdirectory). CyNNL lives in its own
 # repository, so the workflow needs to know where to fetch it:
 #   - repository variable CYNNL_REPOSITORY : "owner/CyNNL"           (required)
-#   - repository variable CYNNL_REF        : branch/tag/SHA of CyNNL >= 0.3 (optional, default branch otherwise)
+#   - repository variable CYNNL_REF        : branch/tag/SHA of CyNNL >= 0.4 (optional, default branch otherwise)
 #   - secret CYNNL_TOKEN                   : PAT with read access, only if CyNNL is private
-# Cy3DGNE requires CyNNL 0.3 (split training API, inline-eval contract, ComputeKernel):
+# Cy3DGNE requires CyNNL 0.4 (record* transfers, StagingRange, IShaderBinarySource; 0.3: split training, inline-eval contract):
 # point CYNNL_REF at a revision that contains it.
 
 on:
@@ -30,7 +30,7 @@ jobs:
           CYNNL_REPOSITORY: ${{ vars.CYNNL_REPOSITORY }}
         run: |
           if [ -z "$CYNNL_REPOSITORY" ]; then
-            echo "::error::Repository variable CYNNL_REPOSITORY is not set (expected 'owner/CyNNL', CyNNL >= 0.3)."
+            echo "::error::Repository variable CYNNL_REPOSITORY is not set (expected 'owner/CyNNL', CyNNL >= 0.4)."
             exit 1
           fi
 

@@ -10,6 +10,7 @@
 #include "cynnl/vk/context.hpp"
 #include "cynnl/vk/network.hpp"
 #include "cynnl/vk/profiler.hpp"
+#include "cynnl/vk/shader_source.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -18,16 +19,38 @@ namespace cy3dgne::vk {
 
 using BufferSlice = cynnl::vk::BufferSlice;
 
-// Non-owning Vulkan G-Buffer buffer views supplied by host application/engine
+// Non-owning Vulkan G-Buffer buffer views supplied by host application/engine.
+//
+// Conventions (the same as GbufferView, cy3dgne/core/types.hpp). Every buffer is tightly packed,
+// row-major, width * height pixels at the output resolution (no upscaling: Cy3DGNE runs after the
+// rasterizer, at the resolution it shades). Pixel (x, y) is element y * width + x; row 0 is the row
+// the host calls v = 0 (top for Vulkan's default viewport), and its UV centre is
+// ((x + 0.5) / width, (y + 0.5) / height).
+//   baseColorHDR     .rgb linear HDR colour of the fast raster (scene-referred, before tone mapping);
+//                    .w = 1 on geometry, 0 on sky / background (those pixels are passed through).
+//   albedoRoughness  .rgb linear albedo in [0, 1], .w perceptual roughness in [0, 1].
+//   normalMetallic   .xyz unit normal in VIEW space, the z axis along the view direction: only
+//                    |n.z| (facing ratio) and differences between neighbouring normals are used, so
+//                    the handedness and the sign of z do not matter. .w metallic in [0, 1].
+//   depth            linear view-space depth (distance along the view axis, > 0, not the
+//                    projected 0..1 depth) in host units, times depthToMeters gives meters.
+//   motionVectors    prevUV - currUV in normalized UV units (not pixels): the pixel came from
+//                    currUV + mv in the previous frame.
+//   materialClassId  MaterialClass, 0 Dielectric, 1 Metal, 2 Skin, 3 Foliage, 4 Fabric (another value
+//                    matches no class: its one-hot features are all 0, outside what models learnt).
 struct VkGbufferViews {
     uint32_t width = 0u;
     uint32_t height = 0u;
-    BufferSlice baseColorHDR;    // Float4[W*H]
-    BufferSlice albedoRoughness; // Float4[W*H]
-    BufferSlice normalMetallic;  // Float4[W*H]
-    BufferSlice depth;           // float[W*H]
-    BufferSlice motionVectors;   // Float2[W*H]
+    BufferSlice baseColorHDR;    // float4[W*H]
+    BufferSlice albedoRoughness; // float4[W*H]
+    BufferSlice normalMetallic;  // float4[W*H]
+    BufferSlice depth;           // float[W*H], linear view-space depth in host units (see depthToMeters)
+    BufferSlice motionVectors;   // float2[W*H], prevUV - currUV
     BufferSlice materialClassId; // uint32_t[W*H]
+    // Meters per depth unit: the models are trained on depth in meters (feature 1/(1+d), 5 cm floors
+    // in the pyramid and the temporal rejection). 1 for meters, 0.01 for centimetres (Cyngine).
+    // Must be finite and > 0.
+    float depthToMeters = 1.0f;
 
     [[nodiscard]] bool valid() const noexcept {
         return width > 0u && height > 0u &&
@@ -43,10 +66,14 @@ struct VkEnhancerCreateInfo {
     EnhancerBackend defaultBackend = EnhancerBackend::Auto;
     // Frames the host keeps in flight (CyNNL 0.3 frame contract). With N > 0 the host calls
     // beginFrame(frameIndex) once per frame; descriptor sets (when VK_KHR_push_descriptor is not
-    // enabled) and models replaced by loadModel() are then recycled N frames later.
-    // 0 = no frame tracking: descriptor sets rotate implicitly (CyNNL DescriptorArena) and loadModel()
-    // waits for its queue to be idle before releasing a replaced model.
+    // enabled) and models replaced by loadModel() / recordLoadModel() are then recycled N frames later.
+    // 0 = no frame tracking: descriptor sets rotate implicitly (CyNNL DescriptorArena), loadModel()
+    // waits for its queue to be idle before releasing a replaced model and recordLoadModel() cannot
+    // replace a loaded model.
     uint32_t maxFramesInFlight = 0u;
+    // Where the SPIR-V of Cy3DGNE's programs comes from (cy3dgne/vk/shader_programs.hpp): this source,
+    // then ExternalVkContext::shaderSource, then the embedded copy. Only read by create().
+    const cynnl::vk::IShaderBinarySource* shaderSource = nullptr;
 };
 
 // How recordComputePseudoTargets() writes its per-pixel training signal.
@@ -95,10 +122,31 @@ public:
         const cynnl::vk::VkContext& ctx,
         const VkEnhancerCreateInfo& info);
 
-    // Upload a .cy3dgne model into slot [0..kMaxModelSlots-1] (inference-only VkNetwork read inline).
-    // Fails when the network cannot run the inline FP16 path (cynnl::vk::queryInlineCompatibility).
-    // Replacing a loaded slot is safe while earlier frames are in flight: the old network is retired
-    // with the current frame index (see beginFrame), or, without frame tracking, released after
+    // Model loading, slot [0..kMaxModelSlots-1]: an inference-only VkNetwork whose weights Cy3DGNE's
+    // kernels read inline. Fails when the network cannot run the inline FP16 path
+    // (cynnl::vk::queryInlineCompatibility).
+    //
+    // Two steps, nothing submitted or waited on (CyNNL 0.4 record* form, for a host that owns its
+    // queues and its upload heap):
+    //   1. prepareModel(slot, model) creates the GPU objects of the model and returns the staging
+    //      bytes its upload needs (no command recorded; may be called on any thread that does not
+    //      use this session at the same time).
+    //   2. recordLoadModel(cmd, slot, model, staging) writes the weights into staging.mapped, records
+    //      the copies and a barrier ALL_COMMANDS / MEMORY_WRITE -> COMPUTE_SHADER / SHADER_READ, and
+    //      installs the model: every command recorded afterwards for this slot uses it, so `cmd` must
+    //      be submitted before (or be) the command buffer of the first frame that uses the slot.
+    //      `model` must be the one given to prepareModel. staging: host-visible, mapped, at least the
+    //      bytes prepareModel returned, kept alive until `cmd` has completed; with non-coherent
+    //      memory the host flushes it after this call.
+    // Replacing a loaded slot this way needs frame tracking (maxFramesInFlight > 0): the old network
+    // is retired with the current frame index and released maxFramesInFlight frames later.
+    [[nodiscard]] Result<uint64_t> prepareModel(uint32_t slot, const Cy3dgneModel& model);
+    [[nodiscard]] Status recordLoadModel(VkCommandBuffer cmd, uint32_t slot, const Cy3dgneModel& model,
+                                         const cynnl::vk::StagingRange& staging);
+
+    // Synchronous form for tools and tests: the same commands in a one-shot submission on `queue`
+    // with a staging buffer of its own, waited for. Replacing a loaded slot retires the old network
+    // with the current frame index (see beginFrame), or, without frame tracking, releases it after
     // vkQueueWaitIdle(queue).
     [[nodiscard]] Status loadModel(
         uint32_t slot,

@@ -5,7 +5,7 @@ description: Find the public headers, parameters, return values and model format
 section: Reference
 parent: integration
 order: 5
-revision: 1
+revision: 2
 ---
 
 ## CPU enhancement {#cpu}
@@ -34,6 +34,10 @@ Include `cy3dgne/vk/session_vk.hpp`; use namespace `cy3dgne::vk`.
 ```cpp
 static Result<VkEnhancerSession> VkEnhancerSession::create(
     const cynnl::vk::VkContext& ctx, const VkEnhancerCreateInfo& info);
+Result<uint64_t> VkEnhancerSession::prepareModel(uint32_t slot, const Cy3dgneModel& model);
+Status VkEnhancerSession::recordLoadModel(
+    VkCommandBuffer cmd, uint32_t slot, const Cy3dgneModel& model,
+    const cynnl::vk::StagingRange& staging);
 Status VkEnhancerSession::recordEnhance(
     VkCommandBuffer cmd, const VkGbufferViews& gbuf, BufferSlice outputHDR,
     const EnhanceParams& params, const VkEnhanceTimestamps* timestamps = nullptr);

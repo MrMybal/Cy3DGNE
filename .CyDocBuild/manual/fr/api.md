@@ -5,7 +5,7 @@ description: Trouver les en-têtes publics, paramètres, retours et le format de
 section: Référence
 parent: integration
 order: 5
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Amélioration CPU {#cpu}
@@ -35,6 +35,10 @@ Incluez `cy3dgne/vk/session_vk.hpp` ; utilisez l'espace `cy3dgne::vk`.
 ```cpp
 static Result<VkEnhancerSession> VkEnhancerSession::create(
     const cynnl::vk::VkContext& ctx, const VkEnhancerCreateInfo& info);
+Result<uint64_t> VkEnhancerSession::prepareModel(uint32_t slot, const Cy3dgneModel& model);
+Status VkEnhancerSession::recordLoadModel(
+    VkCommandBuffer cmd, uint32_t slot, const Cy3dgneModel& model,
+    const cynnl::vk::StagingRange& staging);
 Status VkEnhancerSession::recordEnhance(
     VkCommandBuffer cmd, const VkGbufferViews& gbuf, BufferSlice outputHDR,
     const EnhanceParams& params, const VkEnhanceTimestamps* timestamps = nullptr);

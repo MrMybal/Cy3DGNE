@@ -15,7 +15,7 @@ dump_images/
 node_modules/
 .tools/
 .CyDocBuild/internal/
-CYNNL_0.3_RAPPORT.fr.md
+CYNNL_*_RAPPORT*.md
 .codex/
 .agents/
 .env

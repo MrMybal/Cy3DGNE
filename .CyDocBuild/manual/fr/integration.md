@@ -5,7 +5,7 @@ description: Fournir le G-buffer, exécuter une session et synchroniser Vulkan.
 section: Manuel
 parent: overview
 order: 2
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Lier la bibliothèque {#link}
@@ -25,7 +25,7 @@ target_link_libraries(my_renderer PRIVATE cy3dgne::core)
 
 Définissez `CYNNL_DIR` si les sources correspondantes ne sont pas à côté de
 Cy3DGNE. L'option `CY3DGNE_USE_INSTALLED_CYNNL=ON` utilise à la place
-`find_package(CyNNL 0.3 CONFIG REQUIRED)`.
+`find_package(CyNNL 0.4 CONFIG REQUIRED)`.
 
 ## Fournir les buffers d'entrée {#buffers}
 
@@ -37,12 +37,16 @@ valides pendant l'appel CPU.
 | --- | --- |
 | `baseColorHDR` | `Float4` : RVB HDR linéaire ; alpha indique la validité géométrique |
 | `albedoRoughness` | `Float4` : albédo RVB linéaire et rugosité dans [0,1] |
-| `normalMetallic` | `Float4` : normale XYZ unitaire et métallicité dans [0,1] |
-| `depth` | `float` : profondeur linéaire en espace vue, en mètres |
+| `normalMetallic` | `Float4` : normale XYZ unitaire en espace vue (seuls la valeur absolue de z, qui mesure l'orientation face à la caméra, et les écarts entre voisins comptent) et métallicité dans [0,1] |
+| `depth` | `float` : profondeur linéaire en espace vue, dans l'unité de l'hôte ; `depthToMeters` la convertit |
 | `motionVectors` | `Float2` : UV précédent moins UV courant, en unités UV normalisées |
 | `materialClassId` | `uint32_t` : Dielectric=0, Metal=1, Skin=2, Foliage=3, Fabric=4 |
 
-Conservez des espaces et unités cohérents entre les images. Skin et Foliage
+Les modèles sont entraînés avec une profondeur en mètres. Réglez
+`depthToMeters` sur la taille d'une unité de profondeur de l'hôte, en mètres :
+1 pour des mètres (valeur par défaut), 0,01 pour des centimètres. Le même champ
+existe dans `VkGbufferViews`. Conservez des espaces et unités cohérents entre
+les images. Skin et Foliage
 activent le résidu SSS ; les autres classes reçoivent un résidu SSS nul.
 La sortie HDR contient le même nombre de pixels `Float4`.
 
@@ -73,8 +77,26 @@ puis déplacez le modèle dans `session.setModel(slot, model)`. Vérifiez le
 `VkEnhancerSession` utilise un `VkContext` de CyNNL ; l'hôte possède l'instance,
 le périphérique et la file Vulkan. `create(ctx, info)` retourne un
 `Result<VkEnhancerSession>`. Définissez les dimensions maximales dans
-`VkEnhancerCreateInfo`. Transférez un modèle avec
-`loadModel(slot, queue, cmdPool, model)` et vérifiez son statut.
+`VkEnhancerCreateInfo`.
+
+Chargez un modèle en deux temps, sans soumission ni attente au milieu d'une
+image :
+
+1. `prepareModel(slot, model)` crée les objets GPU du modèle et renvoie le
+   nombre d'octets de transit nécessaires.
+2. `recordLoadModel(cmd, slot, model, staging)` écrit les poids dans la zone de
+   transit projetée en mémoire par l'hôte, enregistre les copies et une barrière
+   vers les passes de calcul, puis installe le modèle pour toutes les commandes
+   enregistrées ensuite.
+
+Gardez la zone de transit valide jusqu'à la fin de `cmd`. Remplacer ainsi un
+modèle déjà chargé demande le suivi des images (`maxFramesInFlight > 0`). Les
+outils et les tests peuvent utiliser à la place la forme synchrone
+`loadModel(slot, queue, cmdPool, model)`.
+
+Les programmes de calcul sont compilés en SPIR-V à la construction de Cy3DGNE.
+Pour les fournir vous-même, par exemple depuis des fichiers, chargez une
+`cy3dgne::vk::SpirvLibrary` et renseignez `VkEnhancerCreateInfo::shaderSource`.
 
 Fournissez les `VkGbufferViews` par des tranches de buffers de stockage ayant
 les mêmes dispositions que la vue CPU. Les décalages doivent respecter

@@ -16,7 +16,7 @@ struct TemporalPC {
     float depthRejectThreshold;
     float normalRejectThreshold;
     float varianceClampGamma;
-    uint pad0;
+    float depthToMeters; // host depth unit -> meters
 };
 
 [[vk::push_constant]]
@@ -144,7 +144,7 @@ public void mainTemporalStabilize(uint3 tid : SV_DispatchThreadID, uint3 gid : S
 
     // This frame's geometry becomes the next frame's disocclusion reference (replaces 3 buffer copies).
     if (inRange) {
-        gOutGeom[idx] = float4(gNormalMetallic[idx].xyz, gDepth[idx]);
+        gOutGeom[idx] = float4(gNormalMetallic[idx].xyz, gDepth[idx] * pc.depthToMeters);
         gOutMaterialClassId[idx] = gMaterialClassId[idx];
     }
 
@@ -195,7 +195,7 @@ public void mainTemporalStabilize(uint3 tid : SV_DispatchThreadID, uint3 gid : S
     }
 
     float4 prevGeom = gPrevGeom[prevIdx];
-    float currD = gDepth[idx];
+    float currD = gDepth[idx] * pc.depthToMeters;
     float prevD = prevGeom.w;
     float relDepthDiff = abs(currD - prevD) / max(currD, 0.05);
     float depthW = 1.0 - clamp(relDepthDiff / max(pc.depthRejectThreshold, 1e-4), 0.0, 1.0);

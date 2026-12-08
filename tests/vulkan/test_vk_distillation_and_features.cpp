@@ -46,6 +46,7 @@ TEST_CASE("Phase 3 Vulkan Full GPU Distillation, Sliders, Temporal Stability & M
     cfgA.trainSteps = 220u;
     cfgA.learningRate = 5e-3f;
     cfgA.gpuDeviceIndex = gpuIdx;
+    cfgA.spirvDirectory = cy3dgne::test::testSpirvDirectory();
     cfgA.verbose = false;
 
     auto repARes = cy3dgne::distillOnGpu(cfgA, &trainFrames);
@@ -93,7 +94,7 @@ TEST_CASE("Phase 3 Vulkan Full GPU Distillation, Sliders, Temporal Stability & M
     // 3. Load both Model A & Model B into VkEnhancerSession
     const auto& evalFrame = trainFrames[0];
     const size_t nPix = evalFrame.gbuffer.view().pixelCount();
-    auto vkSess = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {evalFrame.width, evalFrame.height, cy3dgne::EnhancerBackend::Auto}).value();
+    auto vkSess = cy3dgne::test::createSession(env, {evalFrame.width, evalFrame.height, cy3dgne::EnhancerBackend::Auto}).value();
     REQUIRE(vkSess.loadModel(0u, env.queue, env.cmdPool, repA.model).ok());
     REQUIRE(vkSess.loadModel(1u, env.queue, env.cmdPool, repBRes.value().model).ok());
 

@@ -13,7 +13,7 @@
     <td width="300" align="right" valign="top">
       <p><sub>Library license</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
       <p><sub>Source version</sub><br><a href="VERSION.md"><strong>0.1.0</strong></a><br><strong>SOURCE DISTRIBUTION</strong></p>
-      <p><sub>CyNNL 0.3+ · CyDoc 0.2.0</sub></p>
+      <p><sub>CyNNL 0.4+ · CyDoc 0.2.0</sub></p>
     </td>
   </tr>
 </table>
@@ -26,7 +26,7 @@ reference, an optional Vulkan/Slang runtime and CPU/GPU model distillation.
 
 > **0.1.0 · Source distribution**
 >
-> Build from source using CyNNL 0.3 or newer. Read the
+> Build from source using CyNNL 0.4 or newer. Read the
 > [version notes and known limitations](VERSION.md) before integrating.
 
 [![Included scene: raster input, Balanced neural output and path-traced teacher, from left to right](assets/screenshots/demo-comparison.png)](assets/screenshots/demo-comparison.png)
@@ -68,7 +68,7 @@ folder beside it. Reading requires no server or Node.js.
 ## Installation
 
 This version provides sources. Use a C++20 compiler, CMake 3.23+, Ninja and
-[CyNNL 0.3+](https://github.com/MrMybal/CyNNL) (private repository; access required).
+[CyNNL 0.4+](https://github.com/MrMybal/CyNNL) (private repository; access required).
 Windows builds use an x64 MSVC
 developer shell; Linux builds use a suitable GCC or Clang toolchain. Vulkan
 execution additionally needs a compatible Vulkan 1.3 device/driver and the Slang
@@ -85,7 +85,7 @@ ctest --preset cpu-release --output-on-failure
 ```
 
 Keep the two checkouts adjacent, or pass `-DCYNNL_DIR=/path/to/CyNNL` when
-configuring. Ensure the CyNNL revision contains version 0.3 or newer.
+configuring. Ensure the CyNNL revision contains version 0.4 or newer.
 
 ### Train a first model
 
@@ -116,12 +116,17 @@ GPU tests and benchmarks need the source-provided `cynnl::vk_headless` target.
 
 For CMake embedding, link `cy3dgne::core`, `cy3dgne::vk` or `cy3dgne::train` as
 needed. Disable tests and benchmarks before adding Cy3DGNE as a subdirectory.
-`CY3DGNE_USE_INSTALLED_CYNNL=ON` selects `find_package(CyNNL 0.3)` instead of
+`CY3DGNE_USE_INSTALLED_CYNNL=ON` selects `find_package(CyNNL 0.4)` instead of
 source integration. See the [integration guide](Documentation/Documentation.html#/en/integration).
 
 The CPU GitHub Actions workflow uses repository variable `CYNNL_REPOSITORY`
 (`owner/CyNNL`), optional `CYNNL_REF` and, for private sources, `CYNNL_TOKEN`.
-The selected revision must contain CyNNL 0.3+. See [.github/workflows/ci.yml](.github/workflows/ci.yml).
+The selected revision must contain CyNNL 0.4+. See [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+An engine that compiles the sources itself finds the source list, definitions and
+SPIR-V programs in [docs/BuildManifest.md](docs/BuildManifest.md).
+`python scripts/validate_cyngine.py` builds and tests the four Cyngine tiers with
+the engine's Clang 23.1.7 toolchain (`--wsl` adds Linux).
 
 </details>
 

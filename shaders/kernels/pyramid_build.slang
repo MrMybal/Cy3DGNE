@@ -12,6 +12,10 @@ struct PyramidPC {
     uint srcH;
     uint dstW;
     uint dstH;
+    float depthToMeters; // host depth unit -> meters (levels 0 and 1)
+    uint pad0;
+    uint pad1;
+    uint pad2;
 };
 
 [[vk::push_constant]]
@@ -54,11 +58,11 @@ public void mainPyramidLevel0(uint3 tid : SV_DispatchThreadID) {
     uint iU = ym * w + x;
     uint iD = yp * w + x;
 
-    float dC = gDepth[iC];
-    float dL = gDepth[iL];
-    float dR = gDepth[iR];
-    float dU = gDepth[iU];
-    float dD = gDepth[iD];
+    float dC = gDepth[iC] * pc.depthToMeters;
+    float dL = gDepth[iL] * pc.depthToMeters;
+    float dR = gDepth[iR] * pc.depthToMeters;
+    float dU = gDepth[iU] * pc.depthToMeters;
+    float dD = gDepth[iD] * pc.depthToMeters;
 
     float avgD = 0.25 * (dL + dR + dU + dD);
     float minD = min(min(dL, dR), min(dU, dD));
@@ -113,7 +117,7 @@ public void mainPyramidLevel1(uint3 tid : SV_DispatchThreadID) {
         uint p = idx[k];
         float3 c = clamp(gBaseColorHDR[p].rgb, 0.0, 64.0);
         sumC += c;
-        float d = gDepth[p];
+        float d = gDepth[p] * pc.depthToMeters;
         sumD += d;
         minD = min(minD, d);
         maxD = max(maxD, d);

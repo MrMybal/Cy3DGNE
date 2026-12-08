@@ -5,12 +5,12 @@ description: Diagnostiquer configuration, modèles, buffers d'entrée et choix d
 section: Manuel
 parent: overview
 order: 6
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## CyNNL est introuvable {#dependency}
 
-Vérifiez que `CYNNL_DIR` contient le CMakeLists.txt de CyNNL et une version 0.3
+Vérifiez que `CYNNL_DIR` contient le CMakeLists.txt de CyNNL et une version 0.4
 ou ultérieure. Le chemin par défaut est `../CyNNL`. Pour un paquet installé,
 activez `CY3DGNE_USE_INSTALLED_CYNNL` et pointez `CMAKE_PREFIX_PATH` vers
 l'installation. Une configuration réussie crée `cynnl::core` et les cibles

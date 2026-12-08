@@ -4,7 +4,7 @@ title: Cy3DGNE
 description: Améliorer le rendu par des résidus bornés guidés par le G-buffer.
 section: Manuel
 order: 0
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Rôle de Cy3DGNE {#purpose}
@@ -54,7 +54,7 @@ modèle neuronal. Les modèles utilisent les profils Tiny (2 × 16), Balanced
 
 ## Distribution et licence {#distribution}
 
-La version actuelle des sources est 0.1.0 et utilise CyNNL 0.3 ou ultérieur.
+La version actuelle des sources est 0.1.0 et utilise CyNNL 0.4 ou ultérieur.
 Ce dépôt fournit les sources ; compilez les outils pour votre plateforme.
 Cy3DGNE est sous licence MIT. Consultez le fichier `LICENSE` du dépôt et les
 [notices des composants](doc:licenses). Conservez le dossier Documentation

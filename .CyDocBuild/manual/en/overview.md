@@ -4,7 +4,7 @@ title: Cy3DGNE
 description: Enhance a renderer using bounded residuals guided by its G-buffer.
 section: Manual
 order: 0
-revision: 1
+revision: 2
 ---
 
 ## What Cy3DGNE does {#purpose}
@@ -50,7 +50,7 @@ Neural models use Tiny (2 × 16), Balanced (2 × 32) or Ultra (3 × 64) presets.
 
 ## Distribution and license {#distribution}
 
-The current source version is 0.1.0, using CyNNL 0.3 or newer. This repository
+The current source version is 0.1.0, using CyNNL 0.4 or newer. This repository
 provides sources; build the tools for your platform. Cy3DGNE is MIT licensed.
 See the repository's `LICENSE` and [component notices](doc:licenses).
 Keep this entire Documentation folder together when copying the manual.

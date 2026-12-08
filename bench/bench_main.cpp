@@ -4,6 +4,7 @@
 #include "cy3dgne/core/scene.hpp"
 #include "cy3dgne/train/distiller.hpp"
 #include "cy3dgne/vk/session_vk.hpp"
+#include "cy3dgne/vk/shader_programs.hpp"
 
 #include "cynnl/vk/headless_host.hpp"
 
@@ -17,6 +18,21 @@
 #include <vector>
 
 namespace {
+
+// SPIR-V source of the benchmark: the embedded copy, or (CY3DGNE_EMBED_SPIRV=OFF) the build's files.
+std::string benchSpirvDirectory() {
+    return cy3dgne::vk::hasEmbeddedSpirv() ? std::string() : std::string(CY3DGNE_BENCH_SPIRV_DIR);
+}
+
+cy3dgne::Result<cy3dgne::vk::VkEnhancerSession> benchSession(const cynnl::vk::VkContext& ctx,
+                                                             cy3dgne::vk::VkEnhancerCreateInfo info) {
+    cy3dgne::vk::SpirvLibrary lib; // only read by create()
+    if (!cy3dgne::vk::hasEmbeddedSpirv()) {
+        if (auto n = lib.loadDirectory(benchSpirvDirectory(), /*requireAll=*/true); !n.ok()) return n.status();
+        info.shaderSource = &lib;
+    }
+    return cy3dgne::vk::VkEnhancerSession::create(ctx, info);
+}
 
 // Benchmark device: CyNNL 0.3 HeadlessHost (cynnl::vk_headless) creates the instance, device,
 // queue and command pool from queryDeviceRequirements() and passes the enabled feature chain to the
@@ -34,10 +50,12 @@ struct BenchVkEnv {
     // Enumerates the physical devices; `nameOut` receives the name of device `wanted` (if any).
     static bool listDevices(int32_t wanted = -1, std::string* nameOut = nullptr, bool print = true) {
         if (volkInitialize() != VK_SUCCESS) return false;
-        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        VkApplicationInfo app{};
+        app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         app.pApplicationName = "Cy3DGNE-Bench";
         app.apiVersion = VK_API_VERSION_1_3;
-        VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        VkInstanceCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         ici.pApplicationInfo = &app;
         VkInstance inst = VK_NULL_HANDLE;
         if (vkCreateInstance(&ici, nullptr, &inst) != VK_SUCCESS) return false;
@@ -233,6 +251,7 @@ void dumpVisualComparisons(const BenchVkEnv& env, int32_t gpuIdx, const std::fil
     cfgA.trainSteps = 300u;
     cfgA.learningRate = 5e-3f;
     cfgA.gpuDeviceIndex = gpuIdx;
+    cfgA.spirvDirectory = benchSpirvDirectory();
     cfgA.verbose = false;
 
     auto repA = cy3dgne::distillOnGpu(cfgA, &framesA).value();
@@ -270,7 +289,7 @@ void dumpVisualComparisons(const BenchVkEnv& env, int32_t gpuIdx, const std::fil
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT).value();
 
-    auto sess = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto}).value();
+    auto sess = benchSession(env.ctx, {sc.width, sc.height, cy3dgne::EnhancerBackend::Auto}).value();
     if (auto st = sess.loadModel(0u, env.queue, env.cmdPool, repA.model); !st.ok()) {
         std::fprintf(stderr, "loadModel(0u) failed: %s\n", st.message.c_str());
     }
@@ -380,7 +399,7 @@ int main(int argc, char** argv) {
         {"1440p (2560x1440)", 2560u, 1440u}
     };
 
-    auto sess = cy3dgne::vk::VkEnhancerSession::create(env.ctx, {2560u, 1440u, cy3dgne::EnhancerBackend::Auto}).value();
+    auto sess = benchSession(env.ctx, {2560u, 1440u, cy3dgne::EnhancerBackend::Auto}).value();
     if (auto st = sess.loadModel(0u, env.queue, env.cmdPool, mTiny); !st.ok()) {
         std::fprintf(stderr, "loadModel(0u) failed: %s\n", st.message.c_str());
     }

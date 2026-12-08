@@ -1,11 +1,13 @@
 # Cy3DGNE Vulkan 1.3 + Slang runtime (cy3dgne::vk).
-# Shaders are compiled with CyNNL's public cynnl_add_slang_shader() (CyNNL >= 0.3): same pinned
-# slangc as CyNNL, CyNNL's public Slang modules on the include path and tracked as dependencies.
+# Shaders are compiled at build time with CyNNL's public cynnl_add_slang_shader() (CyNNL >= 0.4):
+# same pinned slangc as CyNNL, CyNNL's public Slang modules on the include path and tracked as
+# dependencies. Nothing is compiled at run time.
 
 set(CY3DGNE_SHADER_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders")
 
 add_library(cy3dgne_vk STATIC
     session_vk.cpp
+    shader_programs.cpp
 )
 add_library(cy3dgne::vk ALIAS cy3dgne_vk)
 
@@ -15,57 +17,92 @@ set(_cy3dgne_slang_include_dirs
 )
 file(GLOB _cy3dgne_public_slang CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/shaders/public/*.slang")
 
-# cy3dgne_vk_shader(<name> <source> <entry> [DEFINES ...] [CAPABILITIES ...])
-function(cy3dgne_vk_shader name source entry)
-    cmake_parse_arguments(PARSE_ARGV 3 ARG "" "" "DEFINES;CAPABILITIES")
+# ---------------------------------------------------------------------------
+# Compute programs -> SPIR-V (one list: programs.inc, same scheme as CyNNL 0.4)
+# ---------------------------------------------------------------------------
+# CY3DGNE_EMBED_SPIRV=ON (default): the SPIR-V is embedded in cy3dgne_vk (CY3DGNE_EMBEDDED_SPIRV=1).
+# OFF: cy3dgne_vk carries none and the host gives the programs at run time
+# (VkEnhancerCreateInfo::shaderSource or ExternalVkContext::shaderSource); the SPIR-V files are
+# still built, in ${CY3DGNE_SPIRV_OUTPUT_DIR}, for the host to load (cy3dgne::vk::SpirvLibrary).
+option(CY3DGNE_EMBED_SPIRV "Embed the SPIR-V of Cy3DGNE's compute programs in cy3dgne_vk" ON)
+set(CY3DGNE_SPIRV_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/spirv" CACHE PATH
+    "Directory of the compiled Cy3DGNE SPIR-V programs (<name>.spv)")
+file(MAKE_DIRECTORY "${CY3DGNE_SPIRV_OUTPUT_DIR}")
+
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/programs.inc" _cy3dgne_program_lines REGEX "^CY3DGNE_PROGRAM[(]")
+set(_cy3dgne_spirv_files "")
+set(_cy3dgne_headers "")
+set(_cy3dgne_builtin_includes "")
+set(_cy3dgne_builtin_entries "")
+foreach(_line IN LISTS _cy3dgne_program_lines)
+    if(NOT _line MATCHES "^CY3DGNE_PROGRAM[(]([a-z0-9_]+), \"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\", \"([^\"]*)\", \"([^\"]*)\"[)]$")
+        message(FATAL_ERROR "Cy3DGNE: malformed line in programs.inc: ${_line}")
+    endif()
+    set(_name "${CMAKE_MATCH_1}")
+    set(_src "${CMAKE_MATCH_2}")
+    set(_entry "${CMAKE_MATCH_3}")
+    set(_profile "${CMAKE_MATCH_4}")
+    separate_arguments(_caps UNIX_COMMAND "${CMAKE_MATCH_5}")
+    separate_arguments(_defs UNIX_COMMAND "${CMAKE_MATCH_6}")
+    set(_extra "")
+    if(_caps)
+        list(APPEND _extra CAPABILITIES ${_caps})
+    endif()
+    if(_defs)
+        list(APPEND _extra DEFINES ${_defs})
+    endif()
     cynnl_add_slang_shader(
-        NAME ${name}
-        SOURCE "${PROJECT_SOURCE_DIR}/shaders/kernels/${source}"
-        ENTRY ${entry}
+        NAME ${_name}
+        SOURCE "${PROJECT_SOURCE_DIR}/shaders/kernels/${_src}"
+        ENTRY ${_entry}
         STAGE compute
-        PROFILE spirv_1_6
-        OUTPUT_DIR "${CY3DGNE_SHADER_GEN_DIR}"
+        PROFILE ${_profile}
+        ${_extra}
+        OUTPUT_DIR "${CY3DGNE_SPIRV_OUTPUT_DIR}"
+        OUTPUT_HEADER "${CY3DGNE_SHADER_GEN_DIR}/${_name}_spv.hpp"
         NAMESPACE cy3dgne::shaders
         INCLUDE_DIRS ${_cy3dgne_slang_include_dirs}
-        DEFINES ${ARG_DEFINES}
-        CAPABILITIES ${ARG_CAPABILITIES}
         DEPENDS ${_cy3dgne_public_slang}
-        TARGET cy3dgne_vk
     )
-endfunction()
-
-# 1. 4-level 3D-aware spatial pyramid
-cy3dgne_vk_shader(pyramid_level0     pyramid_build.slang mainPyramidLevel0)
-cy3dgne_vk_shader(pyramid_level1     pyramid_build.slang mainPyramidLevel1)
-cy3dgne_vk_shader(pyramid_downsample pyramid_build.slang mainPyramidDownsample DEFINES CY3DGNE_PYR_DOWNSAMPLE=1)
-
-# 2. Fused PredictResiduals kernels. The neural paths evaluate the CyNNL network with the CyNNL 0.3
-#    inline contract (cynnlEvalInlineFp16 / Dp4a / CoopVec); CoopMat keeps a Cy3DGNE GEMM kernel
-#    (CyNNL has no per-thread inline CoopMat evaluator).
-cy3dgne_vk_shader(predict_fp16       predict_residuals.slang mainPredictResidualsFp16       DEFINES CY3DGNE_MODE_FP16=1)
-# sm_6_4: capability of dot4add_i8packed (cynnlEvalInlineDp4a), as in CyNNL's own DP4a kernels
-cy3dgne_vk_shader(predict_dp4a       predict_residuals.slang mainPredictResidualsDp4a       DEFINES CY3DGNE_MODE_DP4A=1
-                  CAPABILITIES sm_6_4)
-# Identity(48) models: one fully specialised DP4a variant per hidden width (register-resident MLP)
-foreach(_w 16 32 64)
-    cy3dgne_vk_shader(predict_dp4a48_w${_w} predict_residuals.slang mainPredictResidualsDp4a48
-                      DEFINES CY3DGNE_MODE_DP4A=1 CY3DGNE_DP4A_W=${_w}
-                      CAPABILITIES sm_6_4)
+    list(APPEND _cy3dgne_spirv_files "${CY3DGNE_SPIRV_OUTPUT_DIR}/${_name}.spv")
+    list(APPEND _cy3dgne_headers "${CY3DGNE_SHADER_GEN_DIR}/${_name}_spv.hpp")
+    # snake_case -> PascalCase (the symbol cynnl_add_slang_shader gives the embedded array)
+    string(REPLACE "_" ";" _parts "${_name}")
+    set(_sym "")
+    foreach(_p IN LISTS _parts)
+        string(SUBSTRING "${_p}" 0 1 _first)
+        string(SUBSTRING "${_p}" 1 -1 _rest)
+        string(TOUPPER "${_first}" _first)
+        string(APPEND _sym "${_first}${_rest}")
+    endforeach()
+    string(APPEND _cy3dgne_builtin_includes "#include \"${_name}_spv.hpp\"\n")
+    string(APPEND _cy3dgne_builtin_entries "    {\"${_name}\", shaders::get${_sym}Spv()},\n")
 endforeach()
-cy3dgne_vk_shader(predict_coopmat    predict_residuals.slang mainPredictResidualsCoopMat    DEFINES CY3DGNE_ENABLE_COOPMAT=1
-                  CAPABILITIES spvCooperativeMatrixKHR)
-cy3dgne_vk_shader(predict_coopvec    predict_residuals.slang mainPredictResidualsCoopVec    DEFINES CY3DGNE_ENABLE_COOPVEC=1
-                  CAPABILITIES spvCooperativeVectorNV)
-cy3dgne_vk_shader(predict_analytical predict_residuals.slang mainPredictResidualsAnalytical DEFINES CY3DGNE_MODE_ANALYTICAL=1)
-cy3dgne_vk_shader(extract_features   predict_residuals.slang mainExtractFeaturesOnly        DEFINES CY3DGNE_MODE_EXTRACT=1)
-cy3dgne_vk_shader(blend_residuals    predict_residuals.slang mainBlendResiduals             DEFINES CY3DGNE_MODE_BLEND=1)
+list(LENGTH _cy3dgne_spirv_files _cy3dgne_program_count)
+message(STATUS "Cy3DGNE: ${_cy3dgne_program_count} compute programs (embedded SPIR-V: ${CY3DGNE_EMBED_SPIRV})")
 
-# 3. Temporal residual stabilization & exact composition
-cy3dgne_vk_shader(temporal_stabilize temporal_stabilize.slang mainTemporalStabilize)
-cy3dgne_vk_shader(composite_enhanced composite_enhanced.slang mainCompositeEnhanced)
+# Table of the embedded programs, read by shader_programs.cpp when CY3DGNE_EMBEDDED_SPIRV=1.
+file(CONFIGURE OUTPUT "${CY3DGNE_SHADER_GEN_DIR}/cy3dgne_builtin_spirv.hpp" CONTENT
+"// Generated by src/vk/CMakeLists.txt from programs.inc -- DO NOT EDIT
+#pragma once
+#include <cstdint>
+#include <span>
+@_cy3dgne_builtin_includes@
+namespace cy3dgne::vk::detail {
+struct BuiltinSpirv { const char* name; std::span<const std::uint32_t> words; };
+inline constexpr BuiltinSpirv kBuiltinSpirv[] = {
+@_cy3dgne_builtin_entries@};
+} // namespace cy3dgne::vk::detail
+" @ONLY)
 
-# 4. GPU distillation: exact output gradient (split training) / legacy pseudo-targets
-cy3dgne_vk_shader(train_pseudo_targets train_pseudo_targets.slang mainComputePseudoTargets)
+# Every SPIR-V file, built even when nothing embeds it.
+add_custom_target(cy3dgne_spirv ALL DEPENDS ${_cy3dgne_spirv_files})
+add_dependencies(cy3dgne_vk cy3dgne_spirv)
+if(CY3DGNE_EMBED_SPIRV)
+    target_sources(cy3dgne_vk PRIVATE ${_cy3dgne_headers})
+endif()
+target_include_directories(cy3dgne_vk PRIVATE "${CY3DGNE_SHADER_GEN_DIR}")
+target_compile_definitions(cy3dgne_vk PRIVATE CY3DGNE_EMBEDDED_SPIRV=$<BOOL:${CY3DGNE_EMBED_SPIRV}>)
 
 target_include_directories(cy3dgne_vk
     PUBLIC

@@ -5,15 +5,16 @@ description: Compiler les outils CPU et produire un premier modèle.
 section: Manuel
 parent: overview
 order: 1
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Prérequis {#requirements}
 
 Utilisez un compilateur C++20, CMake 3.23+, Ninja et les sources de CyNNL en
-version 0.3 ou ultérieure. Placez CyNNL à côté de Cy3DGNE ou précisez
+version 0.4 ou ultérieure. Placez CyNNL à côté de Cy3DGNE ou précisez
 `-DCYNNL_DIR` à la configuration. La compilation CPU ne demande ni Vulkan ni
-Slang. Les tests récupèrent doctest 2.4.11 s'il n'est pas déjà fourni.
+Slang. Les tests utilisent la copie de doctest 2.4.11 placée dans
+`third_party/` ; rien n'est téléchargé.
 
 Sous Windows, utilisez un terminal développeur MSVC x64 avec CMake et Ninja dans
 le PATH. Sous Linux, utilisez une chaîne GCC ou Clang prenant en charge C++20.

@@ -143,11 +143,11 @@ void buildGbufferPyramidCpu(const GbufferView& gbuf, PyramidCpu& dst) {
                 const size_t iU = static_cast<size_t>(ym) * w + x;
                 const size_t iD = static_cast<size_t>(yp) * w + x;
 
-                const float dC = gbuf.depth[iC];
-                const float dL = gbuf.depth[iL];
-                const float dR = gbuf.depth[iR];
-                const float dU = gbuf.depth[iU];
-                const float dD = gbuf.depth[iD];
+                const float dC = gbuf.depth[iC] * gbuf.depthToMeters;
+                const float dL = gbuf.depth[iL] * gbuf.depthToMeters;
+                const float dR = gbuf.depth[iR] * gbuf.depthToMeters;
+                const float dU = gbuf.depth[iU] * gbuf.depthToMeters;
+                const float dD = gbuf.depth[iD] * gbuf.depthToMeters;
 
                 const float avgD = 0.25f * (dL + dR + dU + dD);
                 const float minD = std::min(std::min(dL, dR), std::min(dU, dD));
@@ -207,7 +207,7 @@ void buildGbufferPyramidCpu(const GbufferView& gbuf, PyramidCpu& dst) {
                     sumG += cg;
                     sumB += cb;
 
-                    const float d = gbuf.depth[p];
+                    const float d = gbuf.depth[p] * gbuf.depthToMeters;
                     sumD += d;
                     minD = std::min(minD, d);
                     maxD = std::max(maxD, d);
@@ -255,7 +255,7 @@ void extractPixelFeaturesCpu(
     const Float4& col = gbuf.baseColorHDR[idx];
     const Float4& albR = gbuf.albedoRoughness[idx];
     const Float4& normM = gbuf.normalMetallic[idx];
-    const float d = gbuf.depth[idx];
+    const float d = gbuf.depth[idx] * gbuf.depthToMeters;
     const uint32_t matId = gbuf.materialClassId[idx];
     const bool isSss = isSssMaterial(matId);
 

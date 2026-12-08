@@ -5,12 +5,12 @@ description: Diagnose configuration, model, input-buffer and GPU selection probl
 section: Manual
 parent: overview
 order: 6
-revision: 1
+revision: 2
 ---
 
 ## CyNNL is not found {#dependency}
 
-Check that `CYNNL_DIR` contains CyNNL's CMakeLists.txt and version 0.3 or newer.
+Check that `CYNNL_DIR` contains CyNNL's CMakeLists.txt and version 0.4 or newer.
 The default is `../CyNNL` relative to the project. For installed packages, enable
 `CY3DGNE_USE_INSTALLED_CYNNL` and set `CMAKE_PREFIX_PATH` to the installation.
 Successful configuration creates `cynnl::core` and the selected Cy3DGNE targets.

@@ -34,6 +34,9 @@ struct DistillConfig {
     float learningRate = 4e-3f;
     uint64_t seed = 42ull;
     int32_t gpuDeviceIndex = -1; // -1 = auto discrete GPU
+    // GPU distillation: folder of Cy3DGNE's SPIR-V (<name>.spv, cy3dgne::vk::SpirvLibrary). Empty =
+    // the SPIR-V embedded in cy3dgne_vk (required when it is built with CY3DGNE_EMBED_SPIRV=OFF).
+    std::string spirvDirectory;
 
     ResidualBounds bounds{};
     EnhancementLossConfig loss{};

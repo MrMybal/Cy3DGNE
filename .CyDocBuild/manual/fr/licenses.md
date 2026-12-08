@@ -5,7 +5,7 @@ description: Distinguer bibliothèque, composants GPU optionnels et outils docum
 section: Référence
 parent: overview
 order: 7
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Cy3DGNE {#project}
@@ -17,7 +17,7 @@ d'autorisation du fichier `LICENSE` du dépôt lors d'une redistribution.
 
 | Composant | Licence et périmètre |
 | --- | --- |
-| CyNNL 0.3+ | MIT ; exécution CPU et intégration Vulkan optionnelle |
+| CyNNL 0.4+ | MIT ; exécution CPU et intégration Vulkan optionnelle |
 | Vulkan-Headers | MIT OR Apache-2.0 ; en-têtes GPU fournis via CyNNL |
 | volk | MIT ; chargeur Vulkan optionnel fourni via CyNNL |
 | Slang | Apache-2.0 WITH LLVM-exception ; compilateur de shaders à la compilation ; sa distribution contient d'autres notices de composants |
